@@ -8,30 +8,86 @@
   // Water: a grid of dots driven by a small wave simulation. It sleeps when the surface is calm.
   const canvas = $('#water');
   const ctx = canvas.getContext('2d');
-  const GAP = 24;
   const STEP = 1000 / 60;
+  let GAP = 18; // Space between dots; tighter on phones.
   let cols, rows, now, before, frame = 0, last = 0, debt = 0;
+
+  // Three drops land on the opening screen. Their rings hint at a face and two ears, sink back
+  // to a faint trace, and catch the light again wherever a wave passes.
+  const SPREAD = 900;
+  let circles = [], rings = [], landed = Infinity, age = 0, fade = 1;
+
+  const place = () => {
+    const width = canvas.clientWidth;
+    const floor = $('h1').offsetTop - 28;
+    const face = Math.min((floor - 32) / 2.6, (width - 40) / 3.28, 190);
+    const x = width * (wide.matches ? 0.66 : 0.5);
+    const y = floor - face;
+    circles = [
+      { x, y, radius: face, delay: 0 },
+      { x: x - face * 1.01, y: y - face * 0.97, radius: face * 0.62, delay: 420 },
+      { x: x + face * 1.01, y: y - face * 0.97, radius: face * 0.62, delay: 700 },
+    ];
+    rings = [];
+    const gap = clamp(face / 13, 8, 13);
+    for (const circle of circles) {
+      const count = Math.round(circle.radius / gap / 1.9);
+      for (let ring = 1; ring <= count; ring++) {
+        const part = ring / count;
+        const away = circle.radius * part;
+        const dots = Math.round(2 * Math.PI * away / gap);
+        for (let dot = 0; dot < dots; dot++) {
+          const angle = 2 * Math.PI * dot / dots;
+          const px = circle.x + Math.cos(angle) * away;
+          const py = circle.y + Math.sin(angle) * away;
+          // Light falls unevenly, so the rings break up instead of closing into an outline.
+          const patch = 0.5 + 0.5 * Math.sin(px / face * 4.1 + ring * 1.3) * Math.cos(py / face * 3.7 - ring * 0.9);
+          const light = (0.25 + 0.75 * part ** 2) * (0.12 + 0.88 * patch);
+          rings.push({ x: px, y: py, circle, away, size: 0.9 + 1.3 * light, light });
+        }
+      }
+    }
+  };
+  const afterglow = () => 0.3 + 0.55 * (1 - clamp((age - 1500) / 3000, 0, 1)) ** 2;
+  const reach = ({ radius, delay }) => (radius + 14) * (1 - (1 - clamp((age - delay) / SPREAD, 0, 1)) ** 3);
+  const spreading = time => time - landed < SPREAD + 3800;
 
   const draw = () => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const raised = [];
     ctx.fillStyle = '#82949f';
-    ctx.globalAlpha = 0.26;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const height = now[r * cols + c];
-        if (Math.abs(height) > 0.03) raised.push(c, r, height);
-        else ctx.fillRect(c * GAP - 1, r * GAP - 1, 2, 2);
+        const x = c * GAP, y = r * GAP;
+        if (Math.abs(now[r * cols + c]) > 0.03) {
+          raised.push(x, y, now[r * cols + c]);
+          continue;
+        }
+        ctx.globalAlpha = 0.26;
+        ctx.fillRect(x - 1, y - 1, 2, 2);
       }
     }
     ctx.fillStyle = '#85ced1';
+    const dot = (x, y, size, light) => {
+      ctx.globalAlpha = light;
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, 7);
+      ctx.fill();
+    };
     for (let i = 0; i < raised.length; i += 3) {
       const height = clamp(raised[i + 2], -1, 1);
       const size = Math.abs(height);
-      ctx.globalAlpha = 0.24 + size * 0.76;
-      ctx.beginPath();
-      ctx.arc(raised[i] * GAP, raised[i + 1] * GAP - height * 12, 1 + size * 2.4, 0, 7);
-      ctx.fill();
+      dot(raised[i], raised[i + 1] - height * 10, 1 + size * 2, 0.24 + size * 0.76);
+    }
+    if (!fade) return;
+    const glow = afterglow();
+    for (const { x, y, circle, away, size, light } of rings) {
+      const shown = clamp((reach(circle) - away) / 14, 0, 1);
+      if (!shown) continue;
+      const cell = clamp(Math.round(y / GAP), 0, rows - 1) * cols + clamp(Math.round(x / GAP), 0, cols - 1);
+      const height = clamp(now[cell], -1, 1);
+      const wave = Math.abs(height);
+      dot(x, y - height * 10, size * (1 + wave * 1.6), clamp(light * (glow + wave * 5), 0, 0.95) * shown * fade);
     }
   };
 
@@ -56,8 +112,9 @@
     last = time;
     let peak = 1;
     for (; debt >= STEP; debt -= STEP) peak = ripple();
+    age = Math.max(0, time - landed);
     draw();
-    frame = peak > 0.01 ? requestAnimationFrame(tick) : 0;
+    frame = peak > 0.01 || spreading(time) ? requestAnimationFrame(tick) : 0;
   };
 
   const drop = (x, y, power, radius) => {
@@ -83,11 +140,11 @@
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     ctx.scale(scale, scale);
+    GAP = width < 561 ? 13 : 18;
     cols = Math.ceil(width / GAP) + 2;
     rows = Math.ceil(height / GAP) + 2;
     now = new Float32Array(cols * rows);
     before = new Float32Array(cols * rows);
-    draw();
   };
 
   let pointer = null;
@@ -118,7 +175,12 @@
   const settle = () => {
     const progress = clamp(scrollY / splash.offsetHeight, 0, 1);
     canvas.style.opacity = 1 - progress * 0.74;
-    foot.style.opacity = 1 - clamp(progress * 3, 0, 1);
+    const left = 1 - clamp(progress * 2.2, 0, 1);
+    if (left !== fade) {
+      fade = left;
+      if (!frame) draw();
+    }
+    foot.style.opacity = 1 - clamp(progress * 6, 0, 1);
     const moving = wide.matches && !still.matches;
     title.style.visibility = moving && progress === 1 ? 'hidden' : '';
     name.style.visibility = moving && progress < 1 ? 'hidden' : '';
@@ -182,6 +244,9 @@
   const layout = () => {
     fill();
     measure();
+    place();
+    age = still.matches ? Infinity : Math.max(0, performance.now() - landed);
+    draw();
     update();
   };
   addEventListener('scroll', update, { passive: true });
@@ -189,15 +254,15 @@
   still.addEventListener('change', layout);
   layout();
 
-  // A few drops of rain on the opening screen, then the water waits for the visitor.
   document.fonts.ready.then(() => {
     layout();
-    const rain = (left, first) => {
-      if (!left || scrollY > innerHeight / 2) return;
-      drop(innerWidth * (first ? 0.62 : 0.15 + Math.random() * 0.7), innerHeight * (first ? 0.36 : 0.12 + Math.random() * 0.5), first ? 6 : 3.4, 2.2);
-      setTimeout(rain, 1300, left - 1, false);
-    };
-    setTimeout(rain, 350, 4, true);
+    if (still.matches) return;
+    setTimeout(() => {
+      landed = performance.now();
+      for (const [i, { delay }] of circles.entries()) {
+        setTimeout(() => drop(circles[i].x, circles[i].y, i ? 3.5 : 6, i ? 2.2 : 3), delay);
+      }
+    }, 450);
   });
 
   // Print every role in full, then restore what was open.
