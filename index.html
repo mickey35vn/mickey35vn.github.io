@@ -34,10 +34,20 @@
 </head>
 <body>
   <a class="skip" href="#about">Skip to content</a>
+  <canvas id="water" aria-hidden="true"></canvas>
+
+  <div class="splash" id="top">
+    <h1><span><span>Tram</span></span> <span><span>Nguyen</span></span></h1>
+    <div class="splash-foot">
+      <p>Senior Software Engineer<br>Ho Chi Minh City, Vietnam</p>
+      <a href="#about">Scroll <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 13l7 7 7-7"/></svg></a>
+    </div>
+  </div>
+
   <div class="page">
     <header>
       <div>
-        <h1>Tram Nguyen</h1>
+        <p class="name"><a href="#top">Tram Nguyen</a></p>
         <p class="role">Senior Software Engineer</p>
         <p class="tagline">I build web products in TypeScript, after a decade in mobile and engineering leadership.</p>
         <img src="images/tram-nguyen.jpg" width="720" height="720" alt="Tram Nguyen, smiling, holding a gift bag in front of a wall of paper flowers">
@@ -64,7 +74,8 @@
       </section>
 
       <section id="experience">
-        <h2>Experience</h2>
+        <div class="bar"><h2>Experience</h2><div class="year" aria-hidden="true"></div></div>
+        <div class="jobs">
         <article>
           <p class="when">Sep 2024 – Present</p>
           <div>
@@ -236,6 +247,7 @@
             <ul class="tags"><li>Flash</li><li>Kiosk</li></ul>
           </div>
         </article>
+        </div>
       </section>
 
       <section id="skills">
